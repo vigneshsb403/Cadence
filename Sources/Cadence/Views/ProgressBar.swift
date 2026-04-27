@@ -26,15 +26,3 @@ struct ProgressBar: View {
         .accessibilityValue("\(Int(clamped)) percent")
     }
 }
-
-#Preview {
-    VStack(spacing: 20) {
-        ProgressBar(percent: 0)
-        ProgressBar(percent: 25)
-        ProgressBar(percent: 50, tint: .orange)
-        ProgressBar(percent: 75, tint: .yellow)
-        ProgressBar(percent: 100, tint: .red)
-    }
-    .padding()
-    .frame(width: 300)
-}

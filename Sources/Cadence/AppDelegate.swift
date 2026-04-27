@@ -1,6 +1,5 @@
 import AppKit
 import Logging
-import ServiceManagement
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -10,11 +9,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         logger.info("Cadence starting...")
 
-        // Initialize status bar controller
+        // StatusBarController owns Preferences and applies launch-at-login
+        // based on the user's saved choice (default: off).
         statusBarController = StatusBarController(logger: logger)
-
-        // Enable auto-launch at login
-        enableLoginItem()
 
         logger.info("Cadence ready")
     }
@@ -26,19 +23,5 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         // Don't quit when windows close - we're a menu bar app
         false
-    }
-
-    private func enableLoginItem() {
-        if #available(macOS 13.0, *) {
-            do {
-                try SMAppService.mainApp.register()
-                logger.info("Login item registered successfully")
-            } catch {
-                // Don't fail if login item registration fails
-                logger.warning("Failed to register login item: \(error.localizedDescription)")
-            }
-        } else {
-            logger.info("Login item not supported on this macOS version")
-        }
     }
 }

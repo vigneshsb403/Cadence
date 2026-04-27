@@ -28,68 +28,39 @@ public final class ClaudeCredentialsStore: Sendable {
     }
 
     private func parseCredentials(_ data: Data) -> ClaudeCredentials? {
-        // Claude stores credentials as JSON
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             return nil
         }
 
-        // Look for OAuth token under claudeAiOauth key
-        if let oauthToken = json["claudeAiOauth"] as? [String: Any] {
-            if let accessToken = oauthToken["accessToken"] as? String {
-                // expiresAt is Unix timestamp in milliseconds
-                let expiresAt = parseExpiresAt(oauthToken["expiresAt"])
-                let scopes = oauthToken["scopes"] as? [String] ?? []
-                return ClaudeCredentials(
-                    accessToken: accessToken,
-                    expiresAt: expiresAt,
-                    scopes: scopes
-                )
-            }
+        // Try nested claudeAiOauth key first, then top-level
+        let tokenData = (json["claudeAiOauth"] as? [String: Any]) ?? json
+
+        guard let accessToken = tokenData["accessToken"] as? String else {
+            return nil
         }
 
-        // Alternative structure (top-level)
-        if let accessToken = json["accessToken"] as? String {
-            let expiresAt = parseExpiresAt(json["expiresAt"])
-            let scopes = json["scopes"] as? [String] ?? []
-            return ClaudeCredentials(
-                accessToken: accessToken,
-                expiresAt: expiresAt,
-                scopes: scopes
-            )
-        }
-
-        return nil
+        return ClaudeCredentials(
+            accessToken: accessToken,
+            expiresAt: parseExpiresAt(tokenData["expiresAt"]),
+            scopes: tokenData["scopes"] as? [String] ?? []
+        )
     }
 
     private func parseExpiresAt(_ value: Any?) -> Date? {
-        // Handle Unix timestamp in milliseconds (most common)
-        if let timestamp = value as? Int64 {
+        switch value {
+        case let timestamp as Int64:
             return Date(timeIntervalSince1970: Double(timestamp) / 1000.0)
-        }
-        if let timestamp = value as? Int {
+        case let timestamp as Int:
             return Date(timeIntervalSince1970: Double(timestamp) / 1000.0)
+        case let timestamp as Double:
+            // Milliseconds if > 1 trillion, otherwise seconds
+            let divisor = timestamp > 1_000_000_000_000 ? 1000.0 : 1.0
+            return Date(timeIntervalSince1970: timestamp / divisor)
+        case let string as String:
+            return DateParsing.parseISO8601(string)
+        default:
+            return nil
         }
-        if let timestamp = value as? Double {
-            // Could be milliseconds or seconds depending on magnitude
-            if timestamp > 1_000_000_000_000 {
-                return Date(timeIntervalSince1970: timestamp / 1000.0)
-            } else {
-                return Date(timeIntervalSince1970: timestamp)
-            }
-        }
-
-        // Handle ISO8601 string
-        if let string = value as? String {
-            let formatter = ISO8601DateFormatter()
-            formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-            if let date = formatter.date(from: string) {
-                return date
-            }
-            formatter.formatOptions = [.withInternetDateTime]
-            return formatter.date(from: string)
-        }
-
-        return nil
     }
 }
 

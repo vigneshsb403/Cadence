@@ -59,19 +59,3 @@ struct ErrorView: View {
         }
     }
 }
-
-#Preview {
-    VStack(spacing: 20) {
-        ErrorView(error: .webAPINoSessionKey)
-        Divider()
-        ErrorView(error: .cliNotInstalled)
-        Divider()
-        ErrorView(error: .allMethodsFailed([
-            "OAuth: Token expired",
-            "Web API: No session key",
-            "CLI: Not installed"
-        ]))
-    }
-    .padding()
-    .frame(width: 300)
-}

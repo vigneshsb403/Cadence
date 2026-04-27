@@ -74,14 +74,10 @@ public enum FetchError: LocalizedError, Sendable, Equatable {
     /// Short title for UI display
     public var title: String {
         switch self {
-        case .oauthUnauthorized, .oauthInvalidToken, .oauthNetworkError:
-            return "OAuth Error"
-        case .webAPIUnauthorized, .webAPINoSessionKey, .webAPIInvalidResponse, .webAPINetworkError:
-            return "Web API Error"
-        case .cliNotInstalled, .cliTimeout, .cliParseFailed:
-            return "CLI Error"
-        case .allMethodsFailed:
-            return "All Methods Failed"
+        case .oauthUnauthorized, .oauthInvalidToken, .oauthNetworkError: "OAuth Error"
+        case .webAPIUnauthorized, .webAPINoSessionKey, .webAPIInvalidResponse, .webAPINetworkError: "Web API Error"
+        case .cliNotInstalled, .cliTimeout, .cliParseFailed: "CLI Error"
+        case .allMethodsFailed: "All Methods Failed"
         }
     }
 }

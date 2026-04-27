@@ -60,61 +60,33 @@ public actor OAuthFetcher {
 
         // Parse five_hour window (required)
         guard let fiveHourData = json["five_hour"] as? [String: Any],
-              let utilization = extractUtilization(from: fiveHourData) else {
+              let utilization = JSONParsing.extractUtilization(from: fiveHourData) else {
             logger.error("Missing five_hour data in response")
             throw FetchError.oauthInvalidToken
         }
 
-        let sessionResetDate = parseISO8601Date(fiveHourData["resets_at"] as? String)
         let session = RateWindow(
             usedPercent: utilization,
-            resetsAt: sessionResetDate,
-            resetDescription: nil
+            resetsAt: DateParsing.parseISO8601(fiveHourData["resets_at"] as? String)
         )
 
         // Parse seven_day window (optional)
-        var weekly: RateWindow?
-        if let sevenDayData = json["seven_day"] as? [String: Any],
-           let weeklyUtil = extractUtilization(from: sevenDayData) {
-            let weeklyResetDate = parseISO8601Date(sevenDayData["resets_at"] as? String)
-            weekly = RateWindow(
-                usedPercent: weeklyUtil,
-                resetsAt: weeklyResetDate,
-                resetDescription: nil
-            )
-        }
+        let weekly = (json["seven_day"] as? [String: Any])
+            .flatMap { sevenDayData -> RateWindow? in
+                guard let weeklyUtil = JSONParsing.extractUtilization(from: sevenDayData) else {
+                    return nil
+                }
+                return RateWindow(
+                    usedPercent: weeklyUtil,
+                    resetsAt: DateParsing.parseISO8601(sevenDayData["resets_at"] as? String)
+                )
+            }
 
         logger.info("OAuth fetch successful: \(Int(utilization))% session used")
 
         return UsageSnapshot(
             session5Hour: session,
-            weeklyAllModels: weekly,
-            accountEmail: nil
+            weeklyAllModels: weekly
         )
-    }
-
-    private func extractUtilization(from dict: [String: Any]) -> Double? {
-        if let utilization = dict["utilization"] as? Double {
-            return utilization
-        } else if let utilization = dict["utilization"] as? Int {
-            return Double(utilization)
-        } else if let pctUsed = dict["pct_used"] as? Double {
-            return pctUsed
-        } else if let pctUsed = dict["pct_used"] as? Int {
-            return Double(pctUsed)
-        }
-        return nil
-    }
-
-    private func parseISO8601Date(_ string: String?) -> Date? {
-        guard let string else { return nil }
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = formatter.date(from: string) {
-            return date
-        }
-        // Try without fractional seconds
-        formatter.formatOptions = [.withInternetDateTime]
-        return formatter.date(from: string)
     }
 }

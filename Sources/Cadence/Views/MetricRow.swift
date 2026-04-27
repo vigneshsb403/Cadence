@@ -31,25 +31,3 @@ struct MetricRow: View {
         }
     }
 }
-
-#Preview {
-    VStack(spacing: 20) {
-        MetricRow(
-            title: "Current Session (5h)",
-            window: RateWindow(
-                usedPercent: 45,
-                resetsAt: Date().addingTimeInterval(3600 * 2.5)
-            )
-        )
-
-        MetricRow(
-            title: "Current Week",
-            window: RateWindow(
-                usedPercent: 62,
-                resetsAt: Date().addingTimeInterval(3600 * 24 * 3)
-            )
-        )
-    }
-    .padding()
-    .frame(width: 300)
-}
