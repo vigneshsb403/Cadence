@@ -94,21 +94,73 @@ struct UsagePopoverView: View {
         .padding(.vertical, 20)
     }
 
-    private func usageMetricsView(snapshot: UsageSnapshot) -> some View {
-        VStack(spacing: 16) {
-            // 5-hour session
-            MetricRow(
-                title: "Current Session (5h)",
-                window: snapshot.session5Hour
-            )
+    private var allLimitsHiddenView: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "eye.slash")
+                .font(.title2)
+                .foregroundStyle(.secondary)
+            Text("All limits hidden")
+                .font(.subheadline)
+                .fontWeight(.medium)
+            Text("Enable a limit in Settings…")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 20)
+    }
 
-            // Weekly usage (if available)
-            if let weekly = snapshot.weeklyAllModels {
-                MetricRow(
-                    title: "Current Week",
-                    window: weekly
-                )
+    private func usageMetricsView(snapshot: UsageSnapshot) -> some View {
+        let prefs = state.prefs
+        let showSession = prefs.showSession
+        let showWeekly = prefs.showWeekly && snapshot.weeklyAllModels != nil
+        let showDesign = prefs.showDesign
+        let anyVisible = showSession || showWeekly || showDesign
+
+        return Group {
+            if !anyVisible {
+                allLimitsHiddenView
+            } else {
+                VStack(spacing: 16) {
+                    if showSession {
+                        MetricRow(
+                            title: "Current Session (5h)",
+                            window: snapshot.session5Hour
+                        )
+                    }
+                    if showWeekly, let weekly = snapshot.weeklyAllModels {
+                        MetricRow(
+                            title: "Current Week",
+                            window: weekly
+                        )
+                    }
+                    if showDesign {
+                        designComingSoonRow
+                    }
+                }
             }
+        }
+    }
+
+    private var designComingSoonRow: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Text("Design")
+                    .font(.subheadline)
+                    .fontWeight(.medium)
+                    .foregroundStyle(.primary)
+                Text("Coming soon")
+                    .font(.caption2)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Color.secondary.opacity(0.18), in: Capsule())
+                    .foregroundStyle(.secondary)
+            }
+            ProgressBar(percent: 0)
+                .opacity(0.4)
+            Text("—")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
     }
 
@@ -142,35 +194,4 @@ struct UsagePopoverView: View {
             .frame(maxWidth: .infinity)
         }
     }
-}
-
-#Preview("Loading") {
-    let state = AppState(logger: .init(label: "preview"))
-    state.loadingState = .loading
-    return UsagePopoverView(state: state)
-}
-
-#Preview("With Data") {
-    let state = AppState(logger: .init(label: "preview"))
-    state.currentSnapshot = UsageSnapshot(
-        session5Hour: RateWindow(
-            usedPercent: 45,
-            resetsAt: Date().addingTimeInterval(3600 * 2.5)
-        ),
-        weeklyAllModels: RateWindow(
-            usedPercent: 62,
-            resetsAt: Date().addingTimeInterval(3600 * 24 * 3)
-        )
-    )
-    return UsagePopoverView(state: state)
-}
-
-#Preview("Error") {
-    let state = AppState(logger: .init(label: "preview"))
-    state.loadingState = .error(.webAPINoSessionKey)
-    return UsagePopoverView(state: state)
-}
-
-#Preview("Empty") {
-    UsagePopoverView(state: AppState(logger: .init(label: "preview")))
 }

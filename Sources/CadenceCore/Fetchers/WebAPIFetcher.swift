@@ -91,17 +91,14 @@ public actor WebAPIFetcher {
             throw FetchError.webAPIInvalidResponse
         }
 
-        // Find organization with "chat" capability, or first one
-        let orgID: String? = orgs.first { org in
-            if let capabilities = org["capabilities"] as? [String],
-               capabilities.contains("chat") {
-                return true
-            }
-            return false
-        }.flatMap { $0["uuid"] as? String ?? $0["id"] as? String }
-            ?? orgs.first.flatMap { $0["uuid"] as? String ?? $0["id"] as? String }
+        // Find organization with "chat" capability, or use first one
+        let chatOrg = orgs.first { org in
+            (org["capabilities"] as? [String])?.contains("chat") ?? false
+        }
+        let selectedOrg = chatOrg ?? orgs.first
 
-        guard let orgID else {
+        guard let selectedOrg,
+              let orgID = selectedOrg["uuid"] as? String ?? selectedOrg["id"] as? String else {
             logger.error("No organization found in response")
             throw FetchError.webAPIInvalidResponse
         }
@@ -143,30 +140,28 @@ public actor WebAPIFetcher {
             throw FetchError.webAPIInvalidResponse
         }
 
-        // Parse five_hour window
+        // Parse five_hour window (required)
         guard let fiveHourData = json["five_hour"] as? [String: Any],
-              let utilization = extractUtilization(from: fiveHourData) else {
+              let utilization = JSONParsing.extractUtilization(from: fiveHourData) else {
             throw FetchError.webAPIInvalidResponse
         }
 
-        let sessionResetDate = parseISO8601Date(fiveHourData["resets_at"] as? String)
         let session = RateWindow(
             usedPercent: utilization,
-            resetsAt: sessionResetDate,
-            resetDescription: nil
+            resetsAt: DateParsing.parseISO8601(fiveHourData["resets_at"] as? String)
         )
 
         // Parse seven_day window (optional)
-        var weekly: RateWindow?
-        if let sevenDayData = json["seven_day"] as? [String: Any],
-           let weeklyUtil = extractUtilization(from: sevenDayData) {
-            let weeklyResetDate = parseISO8601Date(sevenDayData["resets_at"] as? String)
-            weekly = RateWindow(
-                usedPercent: weeklyUtil,
-                resetsAt: weeklyResetDate,
-                resetDescription: nil
-            )
-        }
+        let weekly = (json["seven_day"] as? [String: Any])
+            .flatMap { sevenDayData -> RateWindow? in
+                guard let weeklyUtil = JSONParsing.extractUtilization(from: sevenDayData) else {
+                    return nil
+                }
+                return RateWindow(
+                    usedPercent: weeklyUtil,
+                    resetsAt: DateParsing.parseISO8601(sevenDayData["resets_at"] as? String)
+                )
+            }
 
         logger.info("Web API fetch successful: \(Int(utilization))% session used")
 
@@ -174,25 +169,5 @@ public actor WebAPIFetcher {
             session5Hour: session,
             weeklyAllModels: weekly
         )
-    }
-
-    private func extractUtilization(from dict: [String: Any]) -> Double? {
-        if let utilization = dict["utilization"] as? Double {
-            return utilization
-        } else if let utilization = dict["utilization"] as? Int {
-            return Double(utilization)
-        }
-        return nil
-    }
-
-    private func parseISO8601Date(_ string: String?) -> Date? {
-        guard let string else { return nil }
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = formatter.date(from: string) {
-            return date
-        }
-        formatter.formatOptions = [.withInternetDateTime]
-        return formatter.date(from: string)
     }
 }

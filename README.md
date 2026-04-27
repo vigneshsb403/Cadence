@@ -26,11 +26,9 @@ A lightweight macOS menu bar application that monitors your Claude API usage in 
 
 ### Via Homebrew (Recommended)
 
-First, add the Cadence tap:
-
 ```bash
-brew tap vigneshsb403/cadence
-brew install cadence
+brew tap vigneshsb403/apps
+brew install --cask cadence
 ```
 
 Then launch Cadence:

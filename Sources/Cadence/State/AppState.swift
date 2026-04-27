@@ -8,17 +8,6 @@ public enum LoadingState: Equatable {
     case idle
     case loading
     case error(FetchError)
-
-    public static func == (lhs: LoadingState, rhs: LoadingState) -> Bool {
-        switch (lhs, rhs) {
-        case (.idle, .idle), (.loading, .loading):
-            return true
-        case (.error(let e1), .error(let e2)):
-            return e1 == e2
-        default:
-            return false
-        }
-    }
 }
 
 /// Observable app state for SwiftUI
@@ -34,12 +23,16 @@ public final class AppState {
     /// OAuth token input (for settings)
     public var oauthTokenInput: String = ""
 
+    /// User-tunable preferences
+    public let prefs: Preferences
+
     private let logger: Logger
     private let orchestrator: UsageOrchestrator
     private let memoryCache: MemoryCache
 
-    public init(logger: Logger) {
+    public init(logger: Logger, prefs: Preferences) {
         self.logger = logger
+        self.prefs = prefs
         self.orchestrator = UsageOrchestrator(logger: logger)
         self.memoryCache = MemoryCache()
     }
@@ -93,6 +86,9 @@ public final class AppState {
 
     /// Menu bar display text
     public var menuBarText: String {
+        if !prefs.showAllLimits {
+            return "🧠"
+        }
         switch loadingState {
         case .loading:
             return "🧠 ..."

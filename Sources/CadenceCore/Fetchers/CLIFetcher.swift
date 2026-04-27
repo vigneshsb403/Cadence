@@ -7,6 +7,11 @@ public actor CLIFetcher {
     private let claudeBinary: String
     private let timeout: TimeInterval
 
+    // Regex patterns for parsing CLI output
+    private static let ansiPattern = try! NSRegularExpression(pattern: "\u{001B}\\[[0-9;]*[a-zA-Z]")
+    private static let percentPattern = try! NSRegularExpression(pattern: #"(\d{1,3})\s*%\s*(used|left)?"#, options: .caseInsensitive)
+    private static let resetPattern = try! NSRegularExpression(pattern: #"[Rr]esets?\s+(in\s+)?[\d\w\s]+"#)
+
     public init(
         logger: Logger,
         claudeBinary: String = "claude",
@@ -36,26 +41,16 @@ public actor CLIFetcher {
     }
 
     private func findClaudeBinary() -> String? {
-        // Check common locations
+        let home = NSHomeDirectory()
         let possiblePaths = [
             "/usr/local/bin/claude",
             "/opt/homebrew/bin/claude",
-            NSHomeDirectory() + "/.npm-global/bin/claude",
-            NSHomeDirectory() + "/.local/bin/claude",
+            "\(home)/.npm-global/bin/claude",
+            "\(home)/.local/bin/claude",
         ]
 
-        for path in possiblePaths {
-            if FileManager.default.isExecutableFile(atPath: path) {
-                return path
-            }
-        }
-
-        // Try which command
-        if let whichResult = runWhich(claudeBinary) {
-            return whichResult
-        }
-
-        return nil
+        return possiblePaths.first { FileManager.default.isExecutableFile(atPath: $0) }
+            ?? runWhich(claudeBinary)
     }
 
     private func runWhich(_ binary: String) -> String? {
@@ -69,20 +64,20 @@ public actor CLIFetcher {
 
         do {
             try process.run()
-            process.waitUntilExit()
-
-            if process.terminationStatus == 0 {
-                let data = pipe.fileHandleForReading.readDataToEndOfFile()
-                if let result = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
-                   !result.isEmpty {
-                    return result
-                }
-            }
         } catch {
-            // Ignore
+            return nil
         }
+        process.waitUntilExit()
 
-        return nil
+        guard process.terminationStatus == 0 else { return nil }
+
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        guard let result = String(data: data, encoding: .utf8)?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+              !result.isEmpty else {
+            return nil
+        }
+        return result
     }
 
     private func executeCommand(binary: String, argument: String) async throws -> String {
@@ -184,25 +179,13 @@ public actor CLIFetcher {
     }
 
     private func stripANSICodes(_ text: String) -> String {
-        // Remove ANSI escape sequences
-        let pattern = "\u{001B}\\[[0-9;]*[a-zA-Z]"
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: []) else {
-            return text
-        }
         let range = NSRange(text.startIndex..<text.endIndex, in: text)
-        return regex.stringByReplacingMatches(in: text, options: [], range: range, withTemplate: "")
+        return Self.ansiPattern.stringByReplacingMatches(in: text, range: range, withTemplate: "")
     }
 
     private func extractPercentages(from text: String) -> [Double] {
-        // Match patterns like "45%" or "45 %" with optional "used" or "left"
-        let pattern = #"(\d{1,3})\s*%\s*(used|left)?"#
-
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive) else {
-            return []
-        }
-
         let range = NSRange(text.startIndex..<text.endIndex, in: text)
-        let matches = regex.matches(in: text, options: [], range: range)
+        let matches = Self.percentPattern.matches(in: text, range: range)
 
         return matches.compactMap { match -> Double? in
             guard match.numberOfRanges >= 2,
@@ -211,32 +194,26 @@ public actor CLIFetcher {
                 return nil
             }
 
-            // Check if it's "left" (need to invert)
-            if match.numberOfRanges >= 3,
-               let kindRange = Range(match.range(at: 2), in: text) {
-                let kind = String(text[kindRange]).lowercased()
-                if kind.contains("left") {
-                    return 100 - value
-                }
-            }
+            // Invert if "left" instead of "used"
+            let isLeft = match.numberOfRanges >= 3
+                && Range(match.range(at: 2), in: text)
+                    .map { text[$0].lowercased().contains("left") } ?? false
 
-            return value
+            return isLeft ? 100 - value : value
         }
     }
 
     private func extractResetTime(from text: String, label: String) -> String? {
-        // Look for patterns like "Resets in 2h 34m" near the label
         let lines = text.components(separatedBy: .newlines)
 
-        for (index, line) in lines.enumerated() {
-            let lowercased = line.lowercased()
-            if lowercased.contains(label) {
-                // Check this line and next few lines for reset info
-                for offset in 0..<3 where index + offset < lines.count {
-                    let checkLine = lines[index + offset]
-                    if let resetMatch = checkLine.range(of: #"[Rr]esets?\s+(in\s+)?[\d\w\s]+"#, options: .regularExpression) {
-                        return String(checkLine[resetMatch]).trimmingCharacters(in: .whitespaces)
-                    }
+        for (index, line) in lines.enumerated() where line.lowercased().contains(label) {
+            // Check this line and next two lines for reset info
+            for offset in 0..<3 where index + offset < lines.count {
+                let checkLine = lines[index + offset]
+                let lineRange = NSRange(checkLine.startIndex..<checkLine.endIndex, in: checkLine)
+                if let match = Self.resetPattern.firstMatch(in: checkLine, range: lineRange),
+                   let matchRange = Range(match.range, in: checkLine) {
+                    return String(checkLine[matchRange]).trimmingCharacters(in: .whitespaces)
                 }
             }
         }
